@@ -1,0 +1,30 @@
+{
+  "name": "delivery-momentum",
+  "market": "NSE",
+  "timezone": "Asia/Kolkata",
+  "dataPolicy": {
+    "marketDataProvider": "kite",
+    "deliveryDataProvider": "nse-official",
+    "allowThirdPartyScreeners": false,
+    "completedTradingSessionsOnly": true
+  },
+  "deliveryRatioMinimum": 3.0,
+  "marketCapCrore": {
+    "enabled": false,
+    "minimum": 1000,
+    "maximum": 100000,
+    "reason": "Kite Connect does not provide market capitalisation"
+  },
+  "highLookbackTradingDays": 252,
+  "requireFullHighLookback": true,
+  "minimumFractionOf52WeekHigh": 0.75,
+  "smaPeriods": [150, 200],
+  "requireFundamentals": false,
+  "dailyCloseConfirmation": "close_above_previous_close_or_high",
+  "liveRetest": {
+    "enabled": true,
+    "barResolutionMinutes": 5,
+    "requiresRecoveryAbovePreviousLow": true,
+    "entryConfirmation": "close_above_retest_bar_high"
+  }
+}
