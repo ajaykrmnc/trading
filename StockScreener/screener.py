@@ -7,6 +7,9 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from StockScreener.application import DailyScreeningService
 from StockScreener.infrastructure.http import HttpError, UrllibHttpClient
 from StockScreener.outputs import CsvMarkdownOutput

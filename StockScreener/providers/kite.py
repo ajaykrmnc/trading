@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from StockScreener.core.interfaces import MarketDataProvider
-from StockScreener.core.models import Candle
+from StockScreener.core.models import Candle, Instrument
 
 KITE_API_ROOT = "https://api.kite.trade"
 
@@ -78,7 +78,13 @@ class KiteMarketDataProvider(MarketDataProvider):
                     and row.get("segment") == "NSE"
                     and row.get("instrument_type") == "EQ"
                 ):
-                    mapping[row["tradingsymbol"]] = int(row["instrument_token"])
+                    symbol = row["tradingsymbol"]
+                    mapping[symbol] = Instrument(
+                        symbol=symbol,
+                        token=int(row["instrument_token"]),
+                        name=row.get("name", ""),
+                        instrument_type=row.get("instrument_type", ""),
+                    )
         return mapping
 
     def history(self, symbol, instrument_token, as_of):

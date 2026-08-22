@@ -8,6 +8,7 @@ Kite or NSE adapters.
 
 - Kite Connect is the only source for instruments, daily OHLC, price history,
   and technical calculations.
+- ETFs are excluded using Kite's own instrument name metadata.
 - Official NSE end-of-day files supply only delivery quantity because Kite
   does not expose delivery quantity.
 - Third-party stock screeners are prohibited.

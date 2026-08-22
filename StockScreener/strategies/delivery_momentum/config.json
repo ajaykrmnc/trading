@@ -9,6 +9,10 @@
     "completedTradingSessionsOnly": true
   },
   "deliveryRatioMinimum": 3.0,
+  "universe": {
+    "instrumentType": "EQ",
+    "excludeNameContains": ["ETF"]
+  },
   "marketCapCrore": {
     "enabled": false,
     "minimum": 1000,

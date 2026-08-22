@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import date
 
@@ -30,6 +32,14 @@ class DeliverySignal:
     current_quantity: int
     previous_quantity: int
     ratio: float
+
+
+@dataclass(frozen=True)
+class Instrument:
+    symbol: str
+    token: int
+    name: str
+    instrument_type: str
 
 
 @dataclass(frozen=True)

@@ -63,6 +63,16 @@ class DeliveryMomentumStrategy(ScreeningStrategy):
                 )
         return signals
 
+    def accepts_instrument(self, instrument):
+        universe = self.config.get("universe", {})
+        if instrument.instrument_type != universe.get("instrumentType", "EQ"):
+            return False
+        name = instrument.name.upper()
+        return not any(
+            marker.upper() in name
+            for marker in universe.get("excludeNameContains", [])
+        )
+
     def evaluate(self, signal, candles, current_session, previous_session):
         lookback = int(self.config["highLookbackTradingDays"])
         fast_period, slow_period = sorted(

@@ -32,6 +32,10 @@ class ScreeningStrategy(ABC):
         """Return symbols passing delivery-based preselection."""
 
     @abstractmethod
+    def accepts_instrument(self, instrument):
+        """Return whether a Kite instrument belongs in this strategy universe."""
+
+    @abstractmethod
     def evaluate(self, signal, candles, current_session, previous_session):
         """Evaluate the price/technical rules for one delivery signal."""
 

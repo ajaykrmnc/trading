@@ -73,6 +73,7 @@ This is a research watchlist, not a recommendation to trade.
 ## Data policy
 
 - Price, OHLC, instrument mapping, and technical calculations: Kite Connect.
+- ETF exclusion: Kite instrument names containing `ETF`.
 - Delivery quantity only: official NSE end-of-day delivery file.
 - Third-party stock screeners: prohibited.
 - Market-cap filter: not applied because Kite does not provide market cap.

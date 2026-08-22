@@ -1,3 +1,4 @@
+import csv
 import json
 import unittest
 from datetime import date, datetime, timedelta
@@ -9,6 +10,7 @@ from StockScreener.core.models import (
     Candle,
     DeliveryRecord,
     DeliverySession,
+    Instrument,
 )
 from StockScreener.providers.kite import parse_kite_date
 from StockScreener.strategies.delivery_momentum.strategy import (
@@ -100,6 +102,12 @@ class DeliveryMomentumTests(unittest.TestCase):
         )
         self.assertEqual([], signals)
 
+    def test_etf_is_excluded_using_kite_instrument_name(self):
+        etf = Instrument("GOLDADD", 1, "DSP GOLD ETF", "EQ")
+        stock = Instrument("TEST", 2, "TEST INDUSTRIES", "EQ")
+        self.assertFalse(self.strategy.accepts_instrument(etf))
+        self.assertTrue(self.strategy.accepts_instrument(stock))
+
     def test_full_252_sessions_and_kite_close_rules_pass(self):
         signal = self.strategy.delivery_signals(
             session(self.current_date, quantity=300),
@@ -172,7 +180,7 @@ class FakeMarketProvider:
         pass
 
     def instruments(self, cache_date):
-        return {"TEST": 123}
+        return {"TEST": Instrument("TEST", 123, "TEST INDUSTRIES", "EQ")}
 
     def history(self, symbol, instrument_token, as_of):
         return rising_candles(252, as_of)
@@ -201,6 +209,30 @@ class ApplicationArchitectureTests(unittest.TestCase):
         result, _ = service.run(date(2026, 8, 22))
         self.assertEqual(1, len(result.candidates))
         self.assertIs(result, output.result)
+
+
+class RealOutputContractTests(unittest.TestCase):
+    def test_kite_only_2026_08_21_output_invariants(self):
+        path = (
+            Path(__file__).resolve().parents[1]
+            / "screening-output"
+            / "2026-08-21-delivery-momentum-kite.csv"
+        )
+        with path.open("r", encoding="utf-8", newline="") as source:
+            rows = list(csv.DictReader(source))
+
+        self.assertEqual(30, len(rows))
+        self.assertNotIn("market_cap_crore", rows[0])
+        self.assertTrue(
+            {"MOGSEC", "LIQGRWBEES", "GOLDADD", "EBBETF0430", "GROWWLIQID"}
+            .isdisjoint({row["symbol"] for row in rows})
+        )
+        for row in rows:
+            self.assertGreaterEqual(float(row["delivery_ratio"]), 3.0)
+            self.assertGreaterEqual(int(row["history_sessions"]), 252)
+            self.assertGreaterEqual(float(row["percent_of_lookback_high"]), 75)
+            self.assertGreater(float(row["close"]), float(row["sma_fast"]))
+            self.assertGreater(float(row["sma_fast"]), float(row["sma_slow"]))
 
 
 if __name__ == "__main__":

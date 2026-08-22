@@ -33,14 +33,17 @@ class DailyScreeningService:
         candidates = []
         mapped = 0
         for index, signal in enumerate(signals, 1):
-            instrument_token = instruments.get(signal.symbol)
-            if instrument_token is None:
+            instrument = instruments.get(signal.symbol)
+            if instrument is None:
                 exclusions["unmapped_instrument"] += 1
                 continue
             mapped += 1
+            if not self.strategy.accepts_instrument(instrument):
+                exclusions["non_stock_instrument"] += 1
+                continue
             try:
                 candles = self.market_data_provider.history(
-                    signal.symbol, instrument_token, current.trading_date
+                    signal.symbol, instrument.token, current.trading_date
                 )
                 evaluation = self.strategy.evaluate(
                     signal,
