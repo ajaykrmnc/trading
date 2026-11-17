@@ -1,10 +1,12 @@
 import csv
+from dataclasses import fields
+from datetime import date
 
 from StockScreener.core.interfaces import ScreeningOutput
 
 
 class CsvMarkdownOutput(ScreeningOutput):
-    FIELDS = [
+    MOMENTUM_FIELDS = [
         "symbol",
         "current_session",
         "previous_session",
@@ -21,6 +23,17 @@ class CsvMarkdownOutput(ScreeningOutput):
         "percent_of_lookback_high",
         "history_sessions",
     ]
+    AVERAGE_SPIKE_FIELDS = [
+        "symbol",
+        "current_session",
+        "delivery_quantity",
+        "delivery_ratio",
+        "average_delivery_126d",
+        "ratio_to_average_126d",
+        "average_delivery_252d",
+        "ratio_to_average_252d",
+        "qualifying_lookbacks",
+    ]
 
     def __init__(self, output_dir):
         self.output_dir = output_dir
@@ -30,36 +43,51 @@ class CsvMarkdownOutput(ScreeningOutput):
         stem = f"{result.current_session.isoformat()}-{result.strategy_name}-kite"
         csv_path = self.output_dir / (stem + ".csv")
         report_path = self.output_dir / (stem + "-report.md")
+        field_names = self._field_names(result)
         with csv_path.open("w", encoding="utf-8", newline="") as destination:
-            writer = csv.DictWriter(destination, fieldnames=self.FIELDS)
+            writer = csv.DictWriter(destination, fieldnames=field_names)
             writer.writeheader()
             for candidate in result.candidates:
                 writer.writerow(self._row(candidate))
         report_path.write_text(self._report(result, csv_path), encoding="utf-8")
         return csv_path, report_path
 
+    def _field_names(self, result):
+        if result.candidates:
+            return [item.name for item in fields(result.candidates[0])]
+        if result.strategy_name == "delivery-average-spike":
+            return self.AVERAGE_SPIKE_FIELDS
+        return self.MOMENTUM_FIELDS
+
     @staticmethod
     def _row(candidate):
-        return {
-            "symbol": candidate.symbol,
-            "current_session": candidate.current_session.isoformat(),
-            "previous_session": candidate.previous_session.isoformat(),
-            "delivery_ratio": f"{candidate.delivery_ratio:.2f}",
-            "delivery_quantity": candidate.delivery_quantity,
-            "previous_delivery_quantity": candidate.previous_delivery_quantity,
-            "close": f"{candidate.close:.2f}",
-            "previous_close": f"{candidate.previous_close:.2f}",
-            "previous_high": f"{candidate.previous_high:.2f}",
-            "previous_low": f"{candidate.previous_low:.2f}",
-            "lookback_high": f"{candidate.lookback_high:.2f}",
-            "sma_fast": f"{candidate.sma_fast:.2f}",
-            "sma_slow": f"{candidate.sma_slow:.2f}",
-            "percent_of_lookback_high": f"{candidate.percent_of_lookback_high:.2f}",
-            "history_sessions": candidate.history_sessions,
-        }
+        row = {}
+        for item in fields(candidate):
+            value = getattr(candidate, item.name)
+            if isinstance(value, date):
+                value = value.isoformat()
+            elif isinstance(value, float):
+                value = f"{value:.2f}"
+            elif value is None:
+                value = ""
+            row[item.name] = value
+        return row
 
     @staticmethod
     def _report(result, csv_path):
+        if result.strategy_name == "delivery-average-spike":
+            delivery_label = "Raw >=20x trailing-average delivery passes"
+            final_label = "Final delivery-average spike candidates"
+            method = (
+                "- Delivery baseline: previous 126 and 252 completed NSE "
+                "trading sessions; current session excluded.\n"
+                "- Qualification: current delivery is at least 20x either "
+                "complete trailing average."
+            )
+        else:
+            delivery_label = "Raw 3x previous-session delivery passes"
+            final_label = "Final Kite technical candidates"
+            method = "- Price, OHLC, and technical calculations: Kite Connect."
         exclusions = ", ".join(
             f"{key}={value}"
             for key, value in sorted(result.exclusions.items())
@@ -72,7 +100,8 @@ This is a research watchlist, not a recommendation to trade.
 
 ## Data policy
 
-- Price, OHLC, instrument mapping, and technical calculations: Kite Connect.
+- Instrument mapping and EQ/ETF metadata: Kite Connect.
+{method}
 - ETF exclusion: Kite instrument names containing `ETF`.
 - Delivery quantity only: official NSE end-of-day delivery file.
 - Third-party stock screeners: prohibited.
@@ -83,9 +112,9 @@ This is a research watchlist, not a recommendation to trade.
 
 - Current completed NSE session: {current}
 - Previous completed NSE session: {previous}
-- Raw 3x delivery passes: {delivery}
+- {delivery_label}: {delivery}
 - Mapped Kite symbols: {mapped}
-- Final Kite technical candidates: {final}
+- {final_label}: {final}
 - Exclusions: {exclusions}
 
 Output: `{output}`
@@ -95,6 +124,9 @@ Output: `{output}`
             previous=result.previous_session.isoformat(),
             generated=result.generated_at.isoformat(timespec="seconds"),
             timezone=result.timezone_name,
+            method=method,
+            delivery_label=delivery_label,
+            final_label=final_label,
             delivery=result.raw_delivery_passes,
             mapped=result.mapped_symbols,
             final=len(result.candidates),

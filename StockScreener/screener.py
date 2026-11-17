@@ -15,6 +15,9 @@ from StockScreener.infrastructure.http import HttpError, UrllibHttpClient
 from StockScreener.outputs import CsvMarkdownOutput
 from StockScreener.providers.kite import KiteMarketDataProvider
 from StockScreener.providers.nse_delivery import NseDeliveryDataProvider
+from StockScreener.strategies.delivery_average_spike import (
+    DeliveryAverageSpikeStrategy,
+)
 from StockScreener.strategies.delivery_momentum import DeliveryMomentumStrategy
 from StockScreener.strategies.delivery_momentum.strategy import (
     StrategyConfigurationError,
@@ -26,6 +29,9 @@ DEFAULT_ENV = REPOSITORY_ROOT / "KiteCallbackTest" / ".env"
 DEFAULT_CACHE = ROOT / "cache"
 DEFAULT_OUTPUT = ROOT / "screening-output"
 DEFAULT_STRATEGY_CONFIG = ROOT / "strategies" / "delivery_momentum" / "config.json"
+AVERAGE_SPIKE_CONFIG = (
+    ROOT / "strategies" / "delivery_average_spike" / "config.json"
+)
 TIMEZONE_NAME = "Asia/Kolkata"
 TIMEZONE = ZoneInfo(TIMEZONE_NAME)
 USER_AGENT = "kite-delivery-momentum-research-screener/2.0"
@@ -55,7 +61,7 @@ def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--strategy",
-        choices=["delivery-momentum"],
+        choices=["delivery-momentum", "delivery-average-spike"],
         default="delivery-momentum",
         help="screening strategy to execute",
     )
@@ -65,7 +71,12 @@ def build_parser():
         default=datetime.now(TIMEZONE).date(),
         help="latest Indian date to consider (default: today in Asia/Kolkata)",
     )
-    parser.add_argument("--config", type=Path, default=DEFAULT_STRATEGY_CONFIG)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="strategy config (defaults to the selected strategy's config)",
+    )
     parser.add_argument("--env", type=Path, default=DEFAULT_ENV)
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
@@ -92,7 +103,13 @@ def build_service(args):
         lookback_days=args.nse_lookback_days,
     )
     if args.strategy == "delivery-momentum":
-        strategy = DeliveryMomentumStrategy.from_file(args.config)
+        strategy = DeliveryMomentumStrategy.from_file(
+            args.config or DEFAULT_STRATEGY_CONFIG
+        )
+    elif args.strategy == "delivery-average-spike":
+        strategy = DeliveryAverageSpikeStrategy.from_file(
+            args.config or AVERAGE_SPIKE_CONFIG
+        )
     else:
         raise RuntimeError(f"Unsupported strategy: {args.strategy}")
     output = CsvMarkdownOutput(args.output_dir)
@@ -118,7 +135,7 @@ def main():
     print(
         f"Using completed NSE sessions {result.current_session.isoformat()} and {result.previous_session.isoformat()}."
     )
-    print(f"Final Kite technical candidates: {len(result.candidates)}")
+    print(f"Final candidates: {len(result.candidates)}")
     print(f"CSV: {paths[0]}")
     print(f"Report: {paths[1]}")
     return 0

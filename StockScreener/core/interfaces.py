@@ -3,8 +3,8 @@ from abc import ABC, abstractmethod
 
 class DeliveryDataProvider(ABC):
     @abstractmethod
-    def latest_two_sessions(self, as_of):
-        """Return (current, previous) completed delivery sessions."""
+    def latest_sessions(self, as_of, count):
+        """Return newest-first completed delivery sessions."""
 
 
 class MarketDataProvider(ABC):
@@ -22,13 +22,16 @@ class MarketDataProvider(ABC):
 
 
 class ScreeningStrategy(ABC):
+    delivery_session_count = 2
+    requires_market_history = True
+
     @property
     @abstractmethod
     def name(self):
         """Stable strategy name."""
 
     @abstractmethod
-    def delivery_signals(self, current_session, previous_session):
+    def delivery_signals(self, sessions):
         """Return symbols passing delivery-based preselection."""
 
     @abstractmethod

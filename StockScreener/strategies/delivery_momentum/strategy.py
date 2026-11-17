@@ -44,7 +44,13 @@ class DeliveryMomentumStrategy(ScreeningStrategy):
         if len(self.config.get("smaPeriods", [])) != 2:
             raise StrategyConfigurationError("smaPeriods must contain two periods")
 
-    def delivery_signals(self, current_session, previous_session):
+    def delivery_signals(self, sessions, previous_session=None):
+        # Accept the former two-argument form for callers using the strategy
+        # directly, while the application passes a newest-first session list.
+        if previous_session is None:
+            current_session, previous_session = sessions[:2]
+        else:
+            current_session = sessions
         minimum = float(self.config["deliveryRatioMinimum"])
         signals = []
         for symbol, current in current_session.records.items():

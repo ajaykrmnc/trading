@@ -25,8 +25,11 @@ class DailyScreeningService:
 
     def run(self, as_of):
         self.market_data_provider.verify()
-        current, previous = self.delivery_provider.latest_two_sessions(as_of)
-        signals = self.strategy.delivery_signals(current, previous)
+        sessions = self.delivery_provider.latest_sessions(
+            as_of, self.strategy.delivery_session_count
+        )
+        current, previous = sessions[:2]
+        signals = self.strategy.delivery_signals(sessions)
         instruments = self.market_data_provider.instruments(current.trading_date)
 
         exclusions = Counter()
@@ -42,9 +45,11 @@ class DailyScreeningService:
                 exclusions["non_stock_instrument"] += 1
                 continue
             try:
-                candles = self.market_data_provider.history(
-                    signal.symbol, instrument.token, current.trading_date
-                )
+                candles = []
+                if self.strategy.requires_market_history:
+                    candles = self.market_data_provider.history(
+                        signal.symbol, instrument.token, current.trading_date
+                    )
                 evaluation = self.strategy.evaluate(
                     signal,
                     candles,
@@ -59,7 +64,7 @@ class DailyScreeningService:
             else:
                 exclusions[evaluation.reason] += 1
             if index % 25 == 0 or index == len(signals):
-                print(f"Processed Kite history: {index}/{len(signals)}")
+                print(f"Processed signals: {index}/{len(signals)}")
 
         candidates.sort(key=lambda item: (-item.delivery_ratio, item.symbol))
         result = ScreeningResult(

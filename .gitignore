@@ -1,0 +1,25 @@
+.venv
+.env
+Lean/Launcher/config.zerodha.local.json
+StockScreener/cache/
+.ruff_cache/
+
+# Local environments and credentials
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.local.json
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Editor and operating system files
+.DS_Store
+.idea/
+.vscode/

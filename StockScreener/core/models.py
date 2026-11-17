@@ -35,6 +35,18 @@ class DeliverySignal:
 
 
 @dataclass(frozen=True)
+class DeliveryAverageSignal:
+    symbol: str
+    current_quantity: int
+    average_delivery_126d: float | None
+    ratio_to_average_126d: float | None
+    average_delivery_252d: float | None
+    ratio_to_average_252d: float | None
+    delivery_ratio: float
+    qualifying_lookbacks: str
+
+
+@dataclass(frozen=True)
 class Instrument:
     symbol: str
     token: int
@@ -59,6 +71,19 @@ class ScreenCandidate:
     sma_slow: float
     percent_of_lookback_high: float
     history_sessions: int
+
+
+@dataclass(frozen=True)
+class DeliveryAverageSpikeCandidate:
+    symbol: str
+    current_session: date
+    delivery_quantity: int
+    delivery_ratio: float
+    average_delivery_126d: float | None
+    ratio_to_average_126d: float | None
+    average_delivery_252d: float | None
+    ratio_to_average_252d: float | None
+    qualifying_lookbacks: str
 
 
 @dataclass(frozen=True)

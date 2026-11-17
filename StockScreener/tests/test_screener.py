@@ -13,6 +13,9 @@ from StockScreener.core.models import (
     Instrument,
 )
 from StockScreener.providers.kite import parse_kite_date
+from StockScreener.strategies.delivery_average_spike.strategy import (
+    DeliveryAverageSpikeStrategy,
+)
 from StockScreener.strategies.delivery_momentum.strategy import (
     DeliveryMomentumStrategy,
     StrategyConfigurationError,
@@ -24,10 +27,20 @@ CONFIG_PATH = (
     / "delivery_momentum"
     / "config.json"
 )
+AVERAGE_SPIKE_CONFIG_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "strategies"
+    / "delivery_average_spike"
+    / "config.json"
+)
 
 
 def load_config():
     return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+
+def load_average_spike_config():
+    return json.loads(AVERAGE_SPIKE_CONFIG_PATH.read_text(encoding="utf-8"))
 
 
 def session(trading_date, symbol="TEST", quantity=100):
@@ -53,6 +66,14 @@ def rising_candles(count, current_session):
             )
         )
     return candles
+
+
+def delivery_history(current_date, current_quantity, historical_quantities):
+    quantities = [current_quantity, *historical_quantities]
+    return [
+        session(current_date - timedelta(days=index), quantity=quantity)
+        for index, quantity in enumerate(quantities)
+    ]
 
 
 class StrategyPolicyTests(unittest.TestCase):
@@ -156,6 +177,56 @@ class DeliveryMomentumTests(unittest.TestCase):
         self.assertEqual("close_confirmation", evaluation.reason)
 
 
+class DeliveryAverageSpikeTests(unittest.TestCase):
+    def setUp(self):
+        self.strategy = DeliveryAverageSpikeStrategy(load_average_spike_config())
+        self.current_date = date(2026, 8, 21)
+
+    def test_twenty_times_126_day_average_is_inclusive(self):
+        sessions = delivery_history(self.current_date, 2000, [100] * 252)
+        signals = self.strategy.delivery_signals(sessions)
+        self.assertEqual(1, len(signals))
+        self.assertEqual(20.0, signals[0].ratio_to_average_126d)
+        self.assertEqual(20.0, signals[0].ratio_to_average_252d)
+        self.assertEqual("126d,252d", signals[0].qualifying_lookbacks)
+
+    def test_current_delivery_is_excluded_from_trailing_average(self):
+        sessions = delivery_history(self.current_date, 2000, [100] * 252)
+        signal = self.strategy.delivery_signals(sessions)[0]
+        self.assertEqual(100.0, signal.average_delivery_126d)
+        self.assertEqual(100.0, signal.average_delivery_252d)
+
+    def test_below_twenty_times_both_averages_is_rejected(self):
+        sessions = delivery_history(self.current_date, 1999, [100] * 252)
+        self.assertEqual([], self.strategy.delivery_signals(sessions))
+
+    def test_stock_with_only_complete_six_month_history_can_pass(self):
+        sessions = delivery_history(self.current_date, 2000, [100] * 252)
+        for index in range(127, 253):
+            sessions[index] = DeliverySession(sessions[index].trading_date, {})
+        signal = self.strategy.delivery_signals(sessions)[0]
+        self.assertEqual(20.0, signal.ratio_to_average_126d)
+        self.assertIsNone(signal.ratio_to_average_252d)
+        self.assertEqual("126d", signal.qualifying_lookbacks)
+
+    def test_one_year_average_can_qualify_when_six_month_does_not(self):
+        # 126 recent days at 100 and 126 older days at 1 gives a 252-day
+        # average of 50.5. Current delivery 1010 is 20x that yearly average.
+        sessions = delivery_history(
+            self.current_date, 1010, [100] * 126 + [1] * 126
+        )
+        signal = self.strategy.delivery_signals(sessions)[0]
+        self.assertEqual(10.1, signal.ratio_to_average_126d)
+        self.assertEqual(20.0, signal.ratio_to_average_252d)
+        self.assertEqual("252d", signal.qualifying_lookbacks)
+
+    def test_etf_is_excluded_using_kite_metadata(self):
+        etf = Instrument("GOLDADD", 1, "DSP GOLD ETF", "EQ")
+        stock = Instrument("TEST", 2, "TEST INDUSTRIES", "EQ")
+        self.assertFalse(self.strategy.accepts_instrument(etf))
+        self.assertTrue(self.strategy.accepts_instrument(stock))
+
+
 class ProviderAndCalendarTests(unittest.TestCase):
     def test_actual_kite_compact_timezone_timestamp(self):
         self.assertEqual(
@@ -169,10 +240,11 @@ class ProviderAndCalendarTests(unittest.TestCase):
 
 
 class FakeDeliveryProvider:
-    def latest_two_sessions(self, as_of):
-        return session(date(2026, 8, 21), quantity=300), session(
+    def latest_sessions(self, as_of, count):
+        sessions = [session(date(2026, 8, 21), quantity=300), session(
             date(2026, 8, 20), quantity=100
-        )
+        )]
+        return sessions[:count]
 
 
 class FakeMarketProvider:
@@ -184,6 +256,28 @@ class FakeMarketProvider:
 
     def history(self, symbol, instrument_token, as_of):
         return rising_candles(252, as_of)
+
+
+class FakeAverageDeliveryProvider:
+    def latest_sessions(self, as_of, count):
+        if count != 253:
+            raise AssertionError(f"Expected 253 sessions, received {count}")
+        return delivery_history(date(2026, 8, 21), 2000, [100] * 252)
+
+
+class FakeMetadataOnlyMarketProvider:
+    def __init__(self):
+        self.history_called = False
+
+    def verify(self):
+        pass
+
+    def instruments(self, cache_date):
+        return {"TEST": Instrument("TEST", 123, "TEST INDUSTRIES", "EQ")}
+
+    def history(self, symbol, instrument_token, as_of):
+        self.history_called = True
+        raise AssertionError("Delivery-average strategy must not request price history")
 
 
 class FakeOutput:
@@ -209,6 +303,22 @@ class ApplicationArchitectureTests(unittest.TestCase):
         result, _ = service.run(date(2026, 8, 22))
         self.assertEqual(1, len(result.candidates))
         self.assertIs(result, output.result)
+
+    def test_average_spike_requests_one_year_and_no_price_history(self):
+        output = FakeOutput()
+        market_data = FakeMetadataOnlyMarketProvider()
+        service = DailyScreeningService(
+            delivery_provider=FakeAverageDeliveryProvider(),
+            market_data_provider=market_data,
+            strategy=DeliveryAverageSpikeStrategy(load_average_spike_config()),
+            output=output,
+            timezone=ZoneInfo("Asia/Kolkata"),
+            timezone_name="Asia/Kolkata",
+        )
+        result, _ = service.run(date(2026, 8, 22))
+        self.assertEqual(1, len(result.candidates))
+        self.assertEqual(20.0, result.candidates[0].delivery_ratio)
+        self.assertFalse(market_data.history_called)
 
 
 class RealOutputContractTests(unittest.TestCase):

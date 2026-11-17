@@ -46,6 +46,16 @@ To reproduce a completed session:
 python3 StockScreener/screener.py --as-of 2026-08-21
 ```
 
+To find a >=20x delivery spike versus either the prior 126-session or
+252-session average:
+
+```zsh
+python3 StockScreener/screener.py --strategy delivery-average-spike
+```
+
+This strategy downloads 253 official NSE delivery sessions on its first run
+(current plus one trailing year); subsequent runs reuse the local cache.
+
 Results are written to `StockScreener/screening-output/`. Provider responses
 are cached in the Git-ignored `StockScreener/cache/` directory so interrupted
 runs can resume.

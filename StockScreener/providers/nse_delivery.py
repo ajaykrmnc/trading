@@ -19,18 +19,44 @@ class NseDeliveryDataProvider(DeliveryDataProvider):
         self.user_agent = user_agent
         self.lookback_days = lookback_days
 
-    def latest_two_sessions(self, as_of):
+    def latest_sessions(self, as_of, count):
+        if count < 1:
+            raise ValueError("Delivery session count must be positive")
         found = []
         candidate = as_of
-        for _ in range(self.lookback_days + 1):
+        self._report_progress(0, count)
+        # Two calendar days per requested trading session leaves ample room for
+        # weekends, exchange holidays, and a not-yet-published current file.
+        maximum_calendar_days = max(self.lookback_days + 1, count * 2)
+        for _ in range(maximum_calendar_days):
             if candidate.weekday() < 5:
                 path = self._download(candidate)
                 if path is not None:
                     found.append(self._read(candidate, path))
-                    if len(found) == 2:
-                        return found[0], found[1]
+                    if len(found) % 10 == 0 or len(found) == count:
+                        self._report_progress(len(found), count, candidate)
+                    if len(found) == count:
+                        return found
             candidate -= timedelta(days=1)
-        raise RuntimeError("Latest two NSE delivery sessions were not found")
+        raise RuntimeError(
+            f"Latest {count} NSE delivery sessions were not found"
+        )
+
+    def latest_two_sessions(self, as_of):
+        """Backward-compatible convenience wrapper."""
+        return tuple(self.latest_sessions(as_of, 2))
+
+    @staticmethod
+    def _report_progress(completed, total, trading_date=None):
+        percent = completed * 100 // total
+        date_suffix = (
+            f"; reached {trading_date.isoformat()}" if trading_date else ""
+        )
+        print(
+            f"Loading NSE delivery sessions: {completed}/{total} "
+            f"({percent}%){date_suffix}",
+            flush=True,
+        )
 
     def _download(self, trading_date):
         target_dir = self.cache_dir / "nse-delivery"
